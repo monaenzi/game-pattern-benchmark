@@ -18,9 +18,11 @@ import {
     circlesOverlap,
     deriveLoad,
     enemySpawn,
+    FIXED_DT,
 } from '../scenario/rules';
 import { ENEMY_TEXTURE, PROJECTILE_TEXTURE } from '../scenes/textures';
 import type { StepStats, Variant } from './Variant';
+import { ObjectPool } from '../patterns/ObjectPool';
 
 interface Mover {
     sprite: Phaser.GameObjects.Image;
@@ -40,6 +42,7 @@ export class ObjectPoolVariant implements Variant {
     private rng!: SeededRandom;
     private enemies: Mover[] = [];
     private projectiles: Projectile[] = [];
+    private projectilePool!: ObjectPool<Projectile>;
     private shotsPerSecond = 0;
     private shotAccumulator = 0;
     private turretAngle = 0;
@@ -50,7 +53,15 @@ export class ObjectPoolVariant implements Variant {
         
         const load = deriveLoad(config.count);
         this.shotsPerSecond = load.shotsPerSecond;
+
+        const maxProjectiles = Math.ceil(this.shotsPerSecond * PROJECTILE_LIFETIME) + Math.ceil(this.shotsPerSecond * FIXED_DT) + 1;
         
+        this.projectilePool = new ObjectPool<Projectile>(
+            () => ({ sprite: hiddenImage(scene, PROJECTILE_TEXTURE), x: 0, y: 0, vx: 0, vy: 0, age: 0}),
+            hide,
+            maxProjectiles,
+        );
+
         for (let i = 0; i < load.enemies; i++) {
             this.enemies.push(this.spawnEnemy())
         }
@@ -78,14 +89,14 @@ export class ObjectPoolVariant implements Variant {
         while (this.shotAccumulator >= 1) {
             this.shotAccumulator -= 1;
             const angle = this.turretAngle + this.shotAccumulator * Math.PI * 2;
-            this.projectiles.push({
-                sprite: this.scene.add.image(TURRET_X, TURRET_Y, PROJECTILE_TEXTURE),
-                x: TURRET_X,
-                y: TURRET_Y,
-                vx: Math.cos(angle) * PROJECTILE_SPEED,
-                vy: Math.sin(angle) * PROJECTILE_SPEED,
-                age: 0,
-            });
+            const p = this.projectilePool.acquire();
+            p.x = TURRET_X;
+            p.y = TURRET_Y;
+            p.vx = Math.cos(angle) * PROJECTILE_SPEED;
+            p.vy = Math.sin(angle) * PROJECTILE_SPEED;
+            p.age = 0;
+            show(p);
+            this.projectiles.push(p);
         }
     }
     private moveEnemies(dt: number): void {
@@ -102,7 +113,7 @@ export class ObjectPoolVariant implements Variant {
         this.projectiles = this.projectiles.filter((p) => {
             p.age += dt;
             if (p.age >= PROJECTILE_LIFETIME) {
-                p.sprite.destroy();
+                this.projectilePool.release(p);
                 return false;
             }
             p.x += p.vx * dt;
@@ -140,4 +151,19 @@ export class ObjectPoolVariant implements Variant {
             ...s,
         };
     }
+}
+
+/** Creates an image that is hidden until it is taken from the pool. */
+function hiddenImage(scene: Phaser.Scene, texture: string): Phaser.GameObjects.Image {
+    return scene.add.image(0, 0, texture).setVisible(false).setActive(false);
+}
+
+/** Hides an object when it goes back into the pool. */
+function hide(o: Mover): void {
+    o.sprite.setVisible(false).setActive(false);
+}
+
+/** Shows an object at its current position after it is taken from the pool. */
+function show(o: Mover): void {
+    o.sprite.setPosition(o.x, o.y).setVisible(true).setActive(true);
 }
