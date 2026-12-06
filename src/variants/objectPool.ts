@@ -38,17 +38,16 @@ interface Projectile extends Mover {
 
 export class ObjectPoolVariant implements Variant {
     readonly name = 'object-pool';
-    private scene!: Phaser.Scene;
     private rng!: SeededRandom;
     private enemies: Mover[] = [];
     private projectiles: Projectile[] = [];
     private projectilePool!: ObjectPool<Projectile>;
+    private enemyPool!: ObjectPool<Mover>;
     private shotsPerSecond = 0;
     private shotAccumulator = 0;
     private turretAngle = 0;
     
     create(scene: Phaser.Scene, config: ScenarioConfig): void {
-        this.scene = scene;
         this.rng = new SeededRandom(config.seed);
         
         const load = deriveLoad(config.count);
@@ -60,6 +59,12 @@ export class ObjectPoolVariant implements Variant {
             () => ({ sprite: hiddenImage(scene, PROJECTILE_TEXTURE), x: 0, y: 0, vx: 0, vy: 0, age: 0}),
             hide,
             maxProjectiles,
+        );
+
+        this.enemyPool = new ObjectPool<Mover>(
+            () => ({ sprite: hiddenImage(scene, ENEMY_TEXTURE), x: 0, y: 0, vx: 0, vy: 0 }),
+            hide,
+            load.enemies,
         );
 
         for (let i = 0; i < load.enemies; i++) {
@@ -149,7 +154,7 @@ export class ObjectPoolVariant implements Variant {
                 
                 if (circlesOverlap(p.x, p.y, PROJECTILE_RADIUS, e.x, e.y, ENEMY_RADIUS)) {
                     hits++;
-                    e.sprite.destroy();
+                    this.enemyPool.release(e);
                     this.enemies[i] = this.spawnEnemy();
                 }
             }
@@ -159,10 +164,13 @@ export class ObjectPoolVariant implements Variant {
     
     private spawnEnemy(): Mover {
         const s = enemySpawn(this.rng);
-        return {
-            sprite: this.scene.add.image(s.x, s.y, ENEMY_TEXTURE),
-            ...s,
-        };
+        const e = this.enemyPool.acquire();
+        e.x = s.x;
+        e.y = s.y;
+        e.vx = s.vx;
+        e.vy = s.vy;
+        show(e);
+        return e;
     }
 }
 
