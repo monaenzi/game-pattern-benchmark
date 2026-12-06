@@ -108,20 +108,33 @@ export class ObjectPoolVariant implements Variant {
         }
     }
     
-    /** Moves projectiles and removes the ones whose lifetime is over. */
+    /**
+     * Moves projectiles and returns expired ones to the pool.
+     * The array is compacted in place instead of creating a new one with
+     * filter(), and the order of the remaining projectiles stays the same.
+     */
     private moveProjectiles(dt: number): void {
-        this.projectiles = this.projectiles.filter((p) => {
+        let write = 0;
+
+        for (let read = 0; read < this.projectiles.length; read++) {
+            const p = this.projectiles[read];
             p.age += dt;
+
             if (p.age >= PROJECTILE_LIFETIME) {
                 this.projectilePool.release(p);
-                return false;
+                continue;
             }
+
             p.x += p.vx * dt;
             p.y += p.vy * dt;
             bounce(p, PROJECTILE_RADIUS);
             p.sprite.setPosition(p.x, p.y);
-            return true;
-        });
+
+            this.projectiles[write] = p;
+            write++;
+        }
+
+        this.projectiles.length = write;
     }
     
     /** Collision detection: every projectile against every enemy. */
