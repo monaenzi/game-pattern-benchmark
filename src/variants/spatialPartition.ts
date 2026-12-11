@@ -18,9 +18,15 @@ import {
     circlesOverlap,
     deriveLoad,
     enemySpawn,
+    WORLD_HEIGHT,
+    WORLD_WIDTH,
 } from '../scenario/rules';
 import { ENEMY_TEXTURE, PROJECTILE_TEXTURE } from '../scenes/textures';
 import type { StepStats, Variant } from './Variant';
+import { SpatialGrid } from '../patterns/SpatialGrid';
+
+// Size of one grid cell in pixels.
+const CELL_SIZE = 32;
 
 interface Mover {
     sprite: Phaser.GameObjects.Image;
@@ -43,10 +49,17 @@ export class SpatialPartitionVariant implements Variant {
     private shotsPerSecond = 0;
     private shotAccumulator = 0;
     private turretAngle = 0;
+    private grid!: SpatialGrid;
+    private candidates: number[] = [];
     
     create(scene: Phaser.Scene, config: ScenarioConfig): void {
         this.scene = scene;
         this.rng = new SeededRandom(config.seed);
+
+        if (CELL_SIZE < ENEMY_RADIUS + PROJECTILE_RADIUS) {
+            throw new Error('CELL_SIZE is too small to find all collisions');
+        }
+        this.grid = new SpatialGrid(WORLD_WIDTH, WORLD_HEIGHT, CELL_SIZE);
         
         const load = deriveLoad(config.count);
         this.shotsPerSecond = load.shotsPerSecond;
@@ -113,23 +126,37 @@ export class SpatialPartitionVariant implements Variant {
         });
     }
     
-    /** Collision detection: every projectile against every enemy. */
+    /** Collision detection with a spatial grid: each projectile is only checked against nearby enemies. */
     private collide(): { checks: number; hits: number } {
         let checks = 0;
         let hits = 0;
-        
+
+        this.grid.clear();
+        for (let i = 0; i < this.enemies.length; i++) {
+            const e = this.enemies[i];
+            this.grid.insert(i, e.x, e.y);
+        }
+
         for (const p of this.projectiles) {
-            for (let i = 0; i < this.enemies.length; i++) {
+            this.grid.query(p.x, p.y, this.candidates);
+
+            // Check them in the same order as the baseline
+            this.candidates.sort(ascending);
+
+            for (const i of this.candidates) {
                 const e = this.enemies[i];
                 checks++;
-                
+
                 if (circlesOverlap(p.x, p.y, PROJECTILE_RADIUS, e.x, e.y, ENEMY_RADIUS)) {
                     hits++;
                     e.sprite.destroy();
-                    this.enemies[i] = this.spawnEnemy();
+                    const replacement = this.spawnEnemy();
+                    this.enemies[i] = replacement;
+                    this.grid.move(i, replacement.x, replacement.y);
                 }
             }
         }
+
         return { checks, hits };
     }
     
@@ -140,4 +167,9 @@ export class SpatialPartitionVariant implements Variant {
             ...s,
         };
     }
+}
+
+/** Sort order for numbers from small to large. */
+function ascending(a: number, b: number): number {
+    return a - b;
 }
