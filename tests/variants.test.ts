@@ -44,8 +44,10 @@ describe('test setup', () => {
 });
 
 describe('ObjectPoolVariant', () => {
+    const objectPool = run(new ObjectPoolVariant());
+
     it('produces the same results as the baseline', () => {
-        expect(run(new ObjectPoolVariant())).toEqual(baseline);
+        expect(objectPool).toEqual(baseline);
     });
 });
 
