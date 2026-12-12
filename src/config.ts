@@ -2,7 +2,7 @@
  * Scenario configuration read from the URL e.g. '?variant=baseline&count=1000&seed=42'.
  */
 
-const VARIANTS = ['baseline', 'object-pool'] as const;
+const VARIANTS = ['baseline', 'object-pool', 'spatial-partition'] as const;
 export type VariantName = (typeof VARIANTS)[number];
 
 export interface ScenarioConfig {
