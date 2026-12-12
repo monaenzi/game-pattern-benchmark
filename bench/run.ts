@@ -1,0 +1,83 @@
+/**
+ * Runs every variant at every object count several times in a headless
+ * Chromium and prints the step time statistics.
+ *
+ * In another terminal first:
+ *   npm run build
+ *   npm run preview
+ * Then:
+ *   npm run bench            (full measurement)
+ *   npm run bench -- --quick (short test run)
+ */
+import { chromium } from 'playwright';
+
+const BASE_URL = 'http://localhost:4173';
+const VARIANTS = ['baseline', 'object-pool', 'spatial-partition'];
+
+const quick = process.argv.includes('--quick');
+const COUNTS = quick ? [100, 1000, 5000] : [100, 500, 1000, 2500, 5000, 10000];
+const RUNS = quick ? 1 : 10;
+const WARMUP = 120;
+const FRAMES = 600;
+const SEED = 42;
+
+interface Result {
+    variant: string;
+    count: number;
+    run: number;
+    meanMs: number;
+    medianMs: number;
+    p95Ms: number;
+    p99Ms: number;
+    maxMs: number;
+}
+
+/** Returns the value that p percent of the measurements are faster than or equal to */
+function percentile(sorted: number[], p: number): number {
+    const index = Math.max(0, Math.ceil((p / 100) * sorted.length) - 1);
+    return sorted[index];
+}
+
+/** Rounds a time in milliseconds to three decimals, removing digits that the timer can't measure */
+function round(ms: number): number {
+    return Math.round(ms * 1000) / 1000;
+}
+
+function summarize(stepTimes: number[]) {
+    const sorted = [...stepTimes].sort((a, b) => a - b);
+    const mean = stepTimes.reduce((sum, t) => sum + t, 0) / stepTimes.length;
+    return {
+        meanMs: round(mean),
+        medianMs: round(percentile(sorted, 50)),
+        p95Ms: round(percentile(sorted, 95)),
+        p99Ms: round(percentile(sorted, 99)),
+        maxMs: round(sorted[sorted.length - 1]),
+    };
+}
+
+const browser = await chromium.launch();
+const results: Result[] = [];
+
+for (let run = 1; run <= RUNS; run++) {
+    for (const count of COUNTS) {
+        for (const variant of VARIANTS) {
+            const context = await browser.newContext();
+            const page = await context.newPage();
+
+            const url = `${BASE_URL}/?variant=${variant}&count=${count}&seed=${SEED}&hud=0&warmup=${WARMUP}&frames=${FRAMES}`;
+            await page.goto(url);
+
+            await page.waitForFunction(() => (window as any).benchmark?.done === true, null, { timeout: 0 });
+            const stepTimes: number[] = await page.evaluate(() => (window as any).benchmark.stepTimes);
+
+            await context.close();
+
+            const result: Result = { variant, count, run, ...summarize(stepTimes) };
+            results.push(result);
+            console.log(`run ${run}/${RUNS}  ${variant.padEnd(17)} ${String(count).padStart(5)}  mean ${result.meanMs} ms  p99 ${result.p99Ms} ms`);
+        }
+    }
+}
+
+await browser.close();
+console.table(results);
