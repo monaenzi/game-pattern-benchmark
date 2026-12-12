@@ -9,7 +9,7 @@ Student project in Mobile Software Development (MSD24 WS26/27)\
 **Supervisor:** DI(FH) Michael Ulm, MA\
 **Original Title:** Lohnen sich Optimierungsmuster in Phaser.js? Ein Performancevergleich von Object Pool und Spatial Partition
 
-> **Status:** baseline test scenario done, Object Pool and Spatial Partition in progress.
+> **Status:** all three variants implemented and tested, measurement setup in progress.
 
 ### Goal
 
@@ -82,10 +82,12 @@ src/
   config.ts     scenario parameters from the URL
   scenes/       benchmark scene and generated textures
   scenario/     rules shared by all variants, seeded random number generator
-  variants/     baseline (Object Pool, Spatial Partition follow)
+  variants/     baseline, Object Pool and Spatial Partition
+  patterns/     the optimization patterns: object pool and spatial grid
 bench/          automated measurement scripts (planned)
 results/        processed measurement data and charts (planned)
-docs/           research notes and reports (planned)
+docs/           research notes and reports
+tests/          checks that all variants simulate the same scenario
 ```
 
 ### Getting started
@@ -103,7 +105,7 @@ The scenario is configured through URL parameters:
 
 | Parameter | Default | Meaning |
 | --- | --- | --- |
-| `variant` | `baseline` | implementation to run |
+| `variant` | `baseline` | implementation to run: `baseline`, `object-pool` or `spatial-partition` |
 | `count` | `1000` | number of live objects (half enemies, half projectiles) |
 | `seed` | `42` | seed for the random number generator |
 | `hud` | `1` | `0` hides the stats overlay |
@@ -117,6 +119,7 @@ An unknown `variant` stops the scenario with an error in the browser console.
 | `npm run dev` | starts the dev server with hot reload |
 | `npm run build` | type-checks and builds the production version into `dist/` |
 | `npm run preview` | serves the production build locally |
+| `npm test` | runs the tests that check all variants simulate the same scenario |
 
 ### License
 
