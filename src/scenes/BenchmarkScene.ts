@@ -5,6 +5,10 @@ import { createVariant } from '../variants';
 import type { StepStats, Variant } from '../variants/Variant';
 import { createTextures } from './textures';
 
+interface ChromePerformance extends Performance {
+    memory?: { usedJSHeapSize: number };
+}
+
 /** States exposed on window so measurement scripts can read it */
 export interface BenchmarkState {
     config: ScenarioConfig;
@@ -12,6 +16,7 @@ export interface BenchmarkState {
     last: StepStats | null;
     stepTimes: number[] | null;
     done: boolean;
+    heapSamples: number[] | null;
 }
 
 declare global {
@@ -27,6 +32,7 @@ export class BenchmarkScene extends Phaser.Scene {
     private frame = 0;
     private totalHits = 0;
     private samples!: Float64Array;
+    private heapSamples!: Float64Array;
     private measured = 0;
 
 
@@ -44,6 +50,7 @@ export class BenchmarkScene extends Phaser.Scene {
         this.variant = createVariant(this.config.variant);
         this.variant.create(this, this.config);
         this.samples = new Float64Array(this.config.frames);
+        this.heapSamples = new Float64Array(this.config.frames);
 
         if (this.config.hud) {
            this.hud = this.add
@@ -52,7 +59,7 @@ export class BenchmarkScene extends Phaser.Scene {
             .setBackgroundColor('#000000aa')
             .setPadding(6);
         }
-        window.benchmark = { config: this.config, frame: 0, last: null, stepTimes: null, done: false };
+        window.benchmark = { config: this.config, frame: 0, last: null, stepTimes: null, heapSamples: null, done: false };
     }
     
     update(): void {
@@ -63,10 +70,12 @@ export class BenchmarkScene extends Phaser.Scene {
 
         if (this.frame > this.config.warmup && this.measured < this.config.frames) {
             this.samples[this.measured] = duration;
+            this.heapSamples[this.measured] = (performance as ChromePerformance).memory?.usedJSHeapSize ?? 0;
             this.measured++;
 
             if (this.measured === this.config.frames) {
                 window.benchmark!.stepTimes = Array.from(this.samples);
+                window.benchmark!.heapSamples = Array.from(this.heapSamples);
                 window.benchmark!.done = true;
             }
         }
