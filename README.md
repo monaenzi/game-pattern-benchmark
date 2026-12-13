@@ -9,7 +9,7 @@ Student project in Mobile Software Development (MSD24 WS26/27)\
 **Supervisor:** DI(FH) Michael Ulm, MA\
 **Original Title:** Lohnen sich Optimierungsmuster in Phaser.js? Ein Performancevergleich von Object Pool und Spatial Partition
 
-> **Status:** all three variants implemented and tested, measurement setup in progress.
+> **Status:** all three variants implemented and tested, measurement setup complete. First quick measurement done, full measurement planned till January.
 
 ### Goal
 
@@ -46,7 +46,7 @@ It is implemented in three variants:
 - **Metrics:** frame computation time and memory usage
 - **Object counts:** at least six levels between 100 and 10,000
 - **Repetitions:** at least ten per variant and object count
-- **Environment:** one fixed test machine with pinned Chrome and Phaser versions
+- **Environment:** one fixed test machine, Chromium bundled with the pinned Playwright version, pinned Phaser version
 - **Execution:** automated in the browser
 
 ### Scope
@@ -73,6 +73,8 @@ All versions are pinned exactly so that measurements stay comparable.
 | [TypeScript](https://www.typescriptlang.org) | 7.0.2 | language and type checking |
 | [Vite](https://vite.dev) | 8.3.6 | dev server and bundler |
 | [Node.js](https://nodejs.org) | 24 | runtime for tooling (see `.nvmrc`) |
+| [Vitest](https://vitest.dev) | 5.1.2 | tests |
+| [Playwright](https://playwright.dev) | 1.66.0 | automated measurement, bundled Chromium is the test browser |
 
 ### Project structure
 
@@ -84,8 +86,8 @@ src/
   scenario/     rules shared by all variants, seeded random number generator
   variants/     baseline, Object Pool and Spatial Partition
   patterns/     the optimization patterns: object pool and spatial grid
-bench/          automated measurement scripts (planned)
-results/        processed measurement data and charts (planned)
+bench/          automated measurement scripts
+results/        raw measurement data (CSV) and environment info (JSON)
 docs/           research notes and reports
 tests/          checks that all variants simulate the same scenario
 ```
@@ -109,6 +111,8 @@ The scenario is configured through URL parameters:
 | `count` | `1000` | number of live objects (half enemies, half projectiles) |
 | `seed` | `42` | seed for the random number generator |
 | `hud` | `1` | `0` hides the stats overlay |
+| `warmup` | `120` | frames run before measuring starts |
+| `frames` | `600` | number of measured frames |
 
 Example: `http://localhost:5173/?variant=baseline&count=5000&seed=42`
 
@@ -120,6 +124,32 @@ An unknown `variant` stops the scenario with an error in the browser console.
 | `npm run build` | type-checks and builds the production version into `dist/` |
 | `npm run preview` | serves the production build locally |
 | `npm test` | runs the tests that check all variants simulate the same scenario |
+| `npm run bench` | runs the full measurement (needs `npm run preview` running) |
+| `npm run bench -- --quick` | short test run with fewer counts and one run (needs `npm run preview` running) |
+
+### Running the benchmark
+
+The benchmark runs against the production build, not the dev server.
+
+```bash
+npm run build
+npm run preview
+```
+
+In a second terminal:
+
+```bash
+npm run bench -- --quick   # quick check: 3 counts, 1 run
+npm run bench              # full measurement: 6 counts, 10 runs
+```
+
+Each run writes two files to `results/`:
+
+- `<timestamp>.csv`: one row per variant, count and run
+- `<timestamp>.json`: the environment (browser, Node, OS, CPU, settings)
+
+Quick runs get a `-quick` suffix.
+For the full measurement, close other programs.
 
 ### License
 

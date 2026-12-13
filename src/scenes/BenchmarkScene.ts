@@ -5,11 +5,18 @@ import { createVariant } from '../variants';
 import type { StepStats, Variant } from '../variants/Variant';
 import { createTextures } from './textures';
 
+interface ChromePerformance extends Performance {
+    memory?: { usedJSHeapSize: number };
+}
+
 /** States exposed on window so measurement scripts can read it */
 export interface BenchmarkState {
     config: ScenarioConfig;
     frame: number;
     last: StepStats | null;
+    stepTimes: number[] | null;
+    done: boolean;
+    heapSamples: number[] | null;
 }
 
 declare global {
@@ -24,6 +31,9 @@ export class BenchmarkScene extends Phaser.Scene {
     private hud?: Phaser.GameObjects.Text;
     private frame = 0;
     private totalHits = 0;
+    private samples!: Float64Array;
+    private heapSamples!: Float64Array;
+    private measured = 0;
 
 
     constructor() {
@@ -39,6 +49,8 @@ export class BenchmarkScene extends Phaser.Scene {
 
         this.variant = createVariant(this.config.variant);
         this.variant.create(this, this.config);
+        this.samples = new Float64Array(this.config.frames);
+        this.heapSamples = new Float64Array(this.config.frames);
 
         if (this.config.hud) {
            this.hud = this.add
@@ -47,12 +59,27 @@ export class BenchmarkScene extends Phaser.Scene {
             .setBackgroundColor('#000000aa')
             .setPadding(6);
         }
-        window.benchmark = { config: this.config, frame: 0, last: null };
+        window.benchmark = { config: this.config, frame: 0, last: null, stepTimes: null, heapSamples: null, done: false };
     }
     
     update(): void {
+        const start = performance.now();
         const stats = this.variant.step(FIXED_DT);
+        const duration = performance.now() - start;
         this.frame++;
+
+        if (this.frame > this.config.warmup && this.measured < this.config.frames) {
+            this.samples[this.measured] = duration;
+            this.heapSamples[this.measured] = (performance as ChromePerformance).memory?.usedJSHeapSize ?? 0;
+            this.measured++;
+
+            if (this.measured === this.config.frames) {
+                window.benchmark!.stepTimes = Array.from(this.samples);
+                window.benchmark!.heapSamples = Array.from(this.heapSamples);
+                window.benchmark!.done = true;
+            }
+        }
+
         this.totalHits += stats.hits;
 
         window.benchmark!.frame = this.frame;
@@ -68,6 +95,7 @@ export class BenchmarkScene extends Phaser.Scene {
                 `checks ${stats.collisionChecks}`,
                 `hits ${this.totalHits}`,
                 `sprites ${this.children.length}`, //should always be one more than than enemies+projectiles because of hud
+                `measured ${this.measured}/${this.config.frames}`,
             ]);
         }
     }

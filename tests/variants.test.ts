@@ -11,7 +11,7 @@ import { SpatialPartitionVariant } from '../src/variants/spatialPartition';
 import type { StepStats, Variant } from '../src/variants/Variant';
 import { fakeScene } from './fakeScene';
 
-const CONFIG: ScenarioConfig = { variant: 'baseline', count: 500, seed: 42, hud: false };
+const CONFIG: ScenarioConfig = { variant: 'baseline', count: 500, seed: 42, hud: false, warmup: 0, frames: 0 };
 const STEPS = 1200;
 
 /** Runs a variant and collects the stats*/

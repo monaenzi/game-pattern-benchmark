@@ -7,7 +7,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bench": "node bench/run.ts",
+    "typecheck:bench": "tsc -p bench"
   },
   "repository": {
     "type": "git",
@@ -27,6 +29,8 @@
     "phaser": "4.2.1"
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
+    "playwright": "1.66.0",
     "typescript": "7.0.2",
     "vite": "8.3.6",
     "vitest": "5.1.2"
