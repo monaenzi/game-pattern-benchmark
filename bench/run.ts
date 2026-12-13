@@ -10,6 +10,8 @@
  *   npm run bench -- --quick (short test run)
  */
 import { chromium } from 'playwright';
+import { mkdir, writeFile } from 'node:fs/promises';
+import os from 'node:os';
 
 const BASE_URL = 'http://localhost:4173';
 const VARIANTS = ['baseline', 'object-pool', 'spatial-partition'];
@@ -112,5 +114,32 @@ for (let run = 1; run <= RUNS; run++) {
     }
 }
 
+const browserVersion = browser.version();
 await browser.close();
 console.table(results);
+
+const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
+const baseName = `results/${stamp}${quick ? '-quick' : ''}`;
+await mkdir('results', { recursive: true });
+
+const columns = Object.keys(results[0]) as (keyof Result)[];
+const lines = [columns.join(','), ...results.map((r) => columns.map((c) => r[c]).join(','))];
+await writeFile(`${baseName}.csv`, lines.join('\n') + '\n');
+
+const environment = {
+    date: new Date().toISOString(),
+    quick,
+    browser: `Chromium ${browserVersion}`,
+    node: process.version,
+    os: `${os.type()} ${os.release()}`,
+    cpu: os.cpus()[0]?.model,
+    variants: VARIANTS,
+    counts: COUNTS,
+    runs: RUNS,
+    warmupFrames: WARMUP,
+    measuredFrames: FRAMES,
+    seed: SEED,
+};
+await writeFile(`${baseName}.json`, JSON.stringify(environment, null, 2) + '\n');
+
+console.log(`Saved ${results.length} results to ${baseName}.csv`);
