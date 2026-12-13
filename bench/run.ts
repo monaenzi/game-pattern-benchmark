@@ -30,6 +30,10 @@ interface Result {
     p95Ms: number;
     p99Ms: number;
     maxMs: number;
+    meanHeapMb: number;
+    peakHeapMb: number;
+    allocatedKbPerFrame: number;
+    heapDrops: number;
 }
 
 /** Returns the value that p percent of the measurements are faster than or equal to */
@@ -55,7 +59,33 @@ function summarize(stepTimes: number[]) {
     };
 }
 
-const browser = await chromium.launch();
+/** Turns the heap size per frame into memory statistics */
+function summarizeHeap(heapSamples: number[]) {
+    let allocated = 0;
+    let drops = 0;
+
+    for (let i = 1; i < heapSamples.length; i++) {
+        const change = heapSamples[i] - heapSamples[i - 1];
+        if (change > 0) {
+            allocated += change;
+        } else if (change < 0) {
+            drops++;
+        }
+    }
+
+    const mean = heapSamples.reduce((sum, h) => sum + h, 0) / heapSamples.length;
+    const peak = Math.max(...heapSamples);
+    const MB = 1024 * 1024;
+
+    return {
+        meanHeapMb: round(mean / MB),
+        peakHeapMb: round(peak / MB),
+        allocatedKbPerFrame: round(allocated / heapSamples.length / 1024),
+        heapDrops: drops,
+    };
+}
+
+const browser = await chromium.launch({ args: ['--enable-precise-memory-info'] });
 const results: Result[] = [];
 
 for (let run = 1; run <= RUNS; run++) {
@@ -68,11 +98,14 @@ for (let run = 1; run <= RUNS; run++) {
             await page.goto(url);
 
             await page.waitForFunction(() => (window as any).benchmark?.done === true, null, { timeout: 0 });
-            const stepTimes: number[] = await page.evaluate(() => (window as any).benchmark.stepTimes);
+            const { stepTimes, heapSamples } = await page.evaluate(() => ({
+                stepTimes: (window as any).benchmark.stepTimes as number[],
+                heapSamples: (window as any).benchmark.heapSamples as number[],
+            }));
 
             await context.close();
 
-            const result: Result = { variant, count, run, ...summarize(stepTimes) };
+            const result: Result = { variant, count, run, ...summarize(stepTimes),  ...summarizeHeap(heapSamples) };
             results.push(result);
             console.log(`run ${run}/${RUNS}  ${variant.padEnd(17)} ${String(count).padStart(5)}  mean ${result.meanMs} ms  p99 ${result.p99Ms} ms`);
         }
